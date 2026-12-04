@@ -1,0 +1,193 @@
+function AppEulerExacta()
+    % --- 1. CREACIÓN DE LA VENTANA PRINCIPAL ---
+    fig = uifigure('Name', 'Métodos Runge-Kutta vs. Solución Exacta', ...
+                   'Position', [100, 100, 960, 610]);
+
+    % --- 2. PANEL DE ENTRADA DE DATOS (IZQUIERDA) ---
+    panelIn = uipanel(fig, 'Title', 'Parámetros del Problema', ...
+                      'Position', [20, 20, 315, 570], ...
+                      'FontWeight', 'bold');
+
+    % Ecuación diferencial
+    uilabel(panelIn, 'Text', 'EDO: dy/dt = f(t, y)', 'Position', [15, 510, 200, 22]);
+    txtEcuacion = uieditfield(panelIn, 'text', ...
+                              'Value', 'y - t^2 + 1', ...
+                              'Position', [15, 485, 285, 25]);
+
+    % Desplegable para elegir el orden de Runge-Kutta
+    uilabel(panelIn, 'Text', 'Método / Orden RK:', 'Position', [15, 442, 130, 22]);
+    ddOrden = uidropdown(panelIn, ...
+                         'Items', {'Orden 1 (Euler)', 'Orden 2 (RK2 / Heun)', 'Orden 3 (RK3)', 'Orden 4 (RK4)'}, ...
+                         'ItemsData', [1, 2, 3, 4], ...
+                         'Value', 1, ...
+                         'Position', [145, 442, 155, 25]);
+
+    % Tiempo inicial (t0)
+    uilabel(panelIn, 'Text', 'Tiempo inicial (t0):', 'Position', [15, 400, 150, 22]);
+    numT0 = uieditfield(panelIn, 'numeric', 'Value', 0, ...
+                        'Position', [185, 400, 115, 25]);
+
+    % Tiempo final (tf)
+    uilabel(panelIn, 'Text', 'Tiempo final (tf):', 'Position', [15, 360, 150, 22]);
+    numTf = uieditfield(panelIn, 'numeric', 'Value', 2, ...
+                        'Position', [185, 360, 115, 25]);
+
+    % Condición inicial (y0)
+    uilabel(panelIn, 'Text', 'Condición inicial y(t0):', 'Position', [15, 320, 150, 22]);
+    numY0 = uieditfield(panelIn, 'numeric', 'Value', 0.5, ...
+                        'Position', [185, 320, 115, 25]);
+
+    % Número de pasos (N)
+    uilabel(panelIn, 'Text', 'Número de pasos (N):', 'Position', [15, 280, 150, 22]);
+    numN = uieditfield(panelIn, 'numeric', 'Value', 10, ...
+                       'Limits', [1, Inf], 'RoundFractionalValues', 'on', ...
+                       'Position', [185, 280, 115, 25]);
+
+    % Etiqueta para mostrar la solución analítica encontrada
+    uilabel(panelIn, 'Text', 'Solución Exacta Encontrada:', ...
+            'FontWeight', 'bold', 'Position', [15, 160, 250, 22]);
+    lblExacta = uilabel(panelIn, 'Text', 'Presione Calcular...', ...
+                        'WordWrap', 'on', 'VerticalAlignment', 'top', ...
+                        'FontColor', [0, 0.45, 0.74], ...
+                        'Position', [15, 35, 285, 120]);
+
+    % Botón de cálculo
+    btnCalcular = uibutton(panelIn, 'push', ...
+                           'Text', 'Calcular y Graficar', ...
+                           'FontWeight', 'bold', ...
+                           'BackgroundColor', [0.18, 0.55, 0.34], ...
+                           'FontColor', 'white', ...
+                           'Position', [15, 215, 285, 40]);
+
+    % --- 3. PANEL DE RESULTADOS (DERECHA: GRÁFICA Y TABLA) ---
+    ax = uiaxes(fig, 'Position', [355, 280, 585, 310]);
+    title(ax, 'Comparación: Solución Exacta vs. Runge-Kutta');
+    xlabel(ax, 'Tiempo t');
+    ylabel(ax, 'Solución y(t)');
+    grid(ax, 'on');
+
+    tabla = uitable(fig, 'Position', [355, 20, 585, 235], ...
+                    'ColumnName', {'Paso i', 't_i', 'y_RK1', 'y_Exacta', 'Error Abs'});
+
+    % --- 4. ASIGNACIÓN DE LA FUNCIÓN AL BOTÓN ---
+    btnCalcular.ButtonPushedFcn = @(btn, event) ejecutarCalculo();
+
+    % --- 5. LÓGICA DE CÁLCULO ---
+    function ejecutarCalculo()
+        % Obtener valores de la interfaz
+        exprStr = strtrim(txtEcuacion.Value);
+        orden = ddOrden.Value;
+        nombreMetodo = ddOrden.Items{ddOrden.Value == ddOrden.ItemsData};
+        t0 = numT0.Value;
+        tf = numTf.Value;
+        y0 = numY0.Value;
+        N = numN.Value;
+
+        if tf <= t0
+            uialert(fig, 'El tiempo final (tf) debe ser mayor que el inicial (t0).', 'Error de Parámetros');
+            return;
+        end
+
+        try
+            % A. Método Numérico Runge-Kutta (Órdenes 1 a 4)
+            exprNum = regexprep(exprStr, '(?<!\.)\^', '.^');
+            exprNum = regexprep(exprNum, '(?<!\.)\*', '.*');
+            exprNum = regexprep(exprNum, '(?<!\.)/', './');
+            f = str2func(['@(t,y) ' exprNum]);
+
+            h = (tf - t0) / N;
+            t = zeros(1, N + 1);
+            y = zeros(1, N + 1);
+            t(1) = t0;
+            y(1) = y0;
+
+            for i = 1:N
+                ti = t(i);
+                yi = y(i);
+
+                switch orden
+                    case 1 % Orden 1: Euler explícito
+                        k1 = f(ti, yi);
+                        y(i + 1) = yi + h * k1;
+
+                    case 2 % Orden 2: Heun (RK2)
+                        k1 = f(ti, yi);
+                        k2 = f(ti + h, yi + h * k1);
+                        y(i + 1) = yi + (h / 2) * (k1 + k2);
+
+                    case 3 % Orden 3: RK3 clásico
+                        k1 = f(ti, yi);
+                        k2 = f(ti + 0.5 * h, yi + 0.5 * h * k1);
+                        k3 = f(ti + h, yi - h * k1 + 2 * h * k2);
+                        y(i + 1) = yi + (h / 6) * (k1 + 4 * k2 + k3);
+
+                    case 4 % Orden 4: RK4 clásico
+                        k1 = f(ti, yi);
+                        k2 = f(ti + 0.5 * h, yi + 0.5 * h * k1);
+                        k3 = f(ti + 0.5 * h, yi + 0.5 * h * k2);
+                        k4 = f(ti + h, yi + h * k3);
+                        y(i + 1) = yi + (h / 6) * (k1 + 2 * k2 + 2 * k3 + k4);
+                end
+
+                t(i + 1) = ti + h;
+            end
+
+            % B. Solución Exacta (Simbólica con dsolve)
+            t_sym = sym('t_sym', 'real');
+            y_sym = symfun(str2sym('y_sym(t_sym)'), t_sym);
+
+            exprLimpia = regexprep(exprStr, '(?<![a-zA-Z0-9_])t(?![a-zA-Z0-9_])', 't_sym');
+            exprLimpia = regexprep(exprLimpia, '(?<![a-zA-Z0-9_])y(?![a-zA-Z0-9_])', 'y_sym(t_sym)');
+
+            exprSym = str2sym(exprLimpia);
+            edo = diff(y_sym, t_sym) == exprSym;
+            cond = y_sym(t0) == y0;
+
+            solExactaSym = dsolve(edo, cond);
+
+            if isempty(solExactaSym)
+                lblExacta.Text = 'No existe solución analítica cerrada para esta EDO.';
+                y_exacta = nan(size(t));
+                error_abs = nan(size(t));
+                f_exacta = [];
+            else
+                solSimplificada = simplify(solExactaSym);
+                textoSol = char(solSimplificada);
+                textoSol = strrep(textoSol, 't_sym', 't');
+                lblExacta.Text = ['y(t) = ' textoSol];
+
+                f_exacta = matlabFunction(solSimplificada, 'Vars', t_sym);
+                y_exacta = f_exacta(t);
+                if isscalar(y_exacta)
+                    y_exacta = repmat(y_exacta, size(t));
+                end
+                error_abs = abs(y_exacta - y);
+            end
+
+            % C. Actualizar Tabla
+            tabla.ColumnName = {'Paso i', 't_i', sprintf('y_RK%d', orden), 'y_Exacta', 'Error Abs'};
+            pasos = (0:N)';
+            datosTabla = [pasos, t', y', y_exacta', error_abs'];
+            tabla.Data = datosTabla;
+
+            % D. Actualizar Gráfica
+            cla(ax);
+            hold(ax, 'on');
+            if ~isempty(f_exacta) && ~all(isnan(y_exacta))
+                t_fino = linspace(t0, tf, 200);
+                y_fino = f_exacta(t_fino);
+                if isscalar(y_fino)
+                    y_fino = repmat(y_fino, size(t_fino));
+                end
+                plot(ax, t_fino, y_fino, 'k-', 'LineWidth', 1.8, 'DisplayName', 'Solución Exacta');
+            end
+            plot(ax, t, y, 'ro--', 'LineWidth', 1.5, 'MarkerSize', 6, 'DisplayName', nombreMetodo);
+            hold(ax, 'off');
+            legend(ax, 'Location', 'northwest');
+            title(ax, sprintf('%s vs. Exacta (N = %d, h = %.4f)', nombreMetodo, N, h));
+
+        catch ME
+            uialert(fig, ['Error al evaluar la ecuación: ' ME.message], 'Error de Sintaxis');
+        end
+    end
+end
